@@ -7,6 +7,7 @@
  */
 
 #include <platform_override.h>
+#include "sg2042_nvram.h"
 #include <thead/c9xx_errata.h>
 #include <thead/c9xx_pmu.h>
 #include <sbi/sbi_const.h>
@@ -55,6 +56,9 @@ static int sophgo_sg2042_extensions_init(bool cold_boot)
 				(SBI_DOMAIN_MEMREGION_MMIO |
 				 SBI_DOMAIN_MEMREGION_M_READABLE |
 				 SBI_DOMAIN_MEMREGION_M_WRITABLE));
+		if (rc)
+			return rc;
+		rc = sg2042_nvram_init(fdt_get_address());
 		if (rc)
 			return rc;
 	}
