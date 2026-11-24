@@ -6,6 +6,7 @@
  */
 
 #include <platform_override.h>
+#include <libfdt.h>
 #include <sbi/riscv_io.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_system.h>
@@ -513,6 +514,9 @@ static bool eswin_eic7700_single_fw_region(void)
 	return true;
 }
 
+static int eic7702_early_init(bool cold_boot);
+static int eic7702_final_init(bool cold_boot);
+
 static int eswin_eic7700_platform_init(const void *fdt, int nodeoff,
 					const struct fdt_match *match)
 {
@@ -522,6 +526,11 @@ static int eswin_eic7700_platform_init(const void *fdt, int nodeoff,
 	generic_platform_ops.final_init = eswin_eic7700_final_init;
 	generic_platform_ops.single_fw_region = eswin_eic7700_single_fw_region;
 
+	if (fdt_node_check_compatible(fdt, nodeoff, "eswin,eic7702") == 0) {
+		generic_platform_ops.early_init = eic7702_early_init;
+		generic_platform_ops.final_init = eic7702_final_init;
+	}
+
 	if (board_override) {
 		board_reset = board_override->reset_dev;
 		use_mpmp = board_override->use_mpmp;
@@ -529,9 +538,43 @@ static int eswin_eic7700_platform_init(const void *fdt, int nodeoff,
 	return 0;
 }
 
+/* D560 firmware and Linux use the non-interleaved DDR ports. Both dies
+ * must be able to access one another's cached RAM after D2D training.
+ */
+static int eic7702_early_init(bool cold_boot)
+{
+	struct sbi_scratch *scratch = sbi_scratch_thishart_ptr();
+	unsigned long flags = SBI_DOMAIN_MEMREGION_MMIO |
+			      SBI_DOMAIN_MEMREGION_M_READABLE |
+			      SBI_DOMAIN_MEMREGION_M_WRITABLE;
+	unsigned long size = 1UL << log2roundup(scratch->fw_size);
+	int rc;
+
+	if (!cold_boot)
+		return generic_early_init(false);
+
+	/* OpenSBI resides on die 0. Protect its uncached view on every hart. */
+	add_root_mem_chk(EIC770X_D0_UC_BASE + scratch->fw_start - EIC770X_D0_MEM_BASE,
+			 size, size, flags | SBI_DOMAIN_MEMREGION_FW);
+	/* Keep the alternate interleaved views out of the supervisor domain. */
+	add_root_mem_chk(0x4000000000UL, 0x2000000000UL, 0x2000000000UL, flags);
+	add_root_mem_chk(0x10000000000UL, 0x2000000000UL, 0x2000000000UL, flags);
+
+	sbi_system_reset_add_device(&eic7700_reset);
+	return generic_early_init(true);
+}
+
+static int eic7702_final_init(bool cold_boot)
+{
+	if (cold_boot)
+		sbi_hsm_set_device(&eswin_eic770x_hsm);
+	return generic_final_init(cold_boot);
+}
+
 static const struct fdt_match eswin_eic7700_match[] = {
 	{ .compatible = "sifive,hifive-premier-p550", .data = &hfp_override },
 	{ .compatible = "eswin,eic7700" },
+	{ .compatible = "eswin,eic7702" },
 	{ },
 };
 
