@@ -538,8 +538,8 @@ static int eswin_eic7700_platform_init(const void *fdt, int nodeoff,
 	return 0;
 }
 
-/* D560 firmware and Linux use the non-interleaved DDR ports. Both dies
- * must be able to access one another's cached RAM after D2D training.
+/* Both dies must be able to access one another's cached RAM after D2D
+ * training. OpenSBI executes in the direct window on die 0.
  */
 static int eic7702_early_init(bool cold_boot)
 {
@@ -556,9 +556,11 @@ static int eic7702_early_init(bool cold_boot)
 	/* OpenSBI resides on die 0. Protect its uncached view on every hart. */
 	add_root_mem_chk(EIC770X_D0_UC_BASE + scratch->fw_start - EIC770X_D0_MEM_BASE,
 			 size, size, flags | SBI_DOMAIN_MEMREGION_FW);
-	/* Keep the alternate interleaved views out of the supervisor domain. */
-	add_root_mem_chk(0x4000000000UL, 0x2000000000UL, 0x2000000000UL, flags);
-	add_root_mem_chk(0x10000000000UL, 0x2000000000UL, 0x2000000000UL, flags);
+	/* The first GiB of each direct bank occupies the first 2 GiB of
+	 * both striped views, including the physical storage backing OpenSBI.
+	 */
+	add_root_mem_chk(0x4000000000UL, 0x80000000UL, 0x80000000UL, flags);
+	add_root_mem_chk(0x10000000000UL, 0x80000000UL, 0x80000000UL, flags);
 
 	sbi_system_reset_add_device(&eic7700_reset);
 	return generic_early_init(true);
