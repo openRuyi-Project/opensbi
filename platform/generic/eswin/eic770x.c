@@ -556,6 +556,13 @@ static int eic7702_early_init(bool cold_boot)
 	/* OpenSBI resides on die 0. Protect its uncached view on every hart. */
 	add_root_mem_chk(EIC770X_D0_UC_BASE + scratch->fw_start - EIC770X_D0_MEM_BASE,
 			 size, size, flags | SBI_DOMAIN_MEMREGION_FW);
+	/*
+	 * Both PLICs and the console share the same R/W, non-executable
+	 * permissions. Cover the peripheral aperture with one PMP entry.
+	 * The smaller M-mode-only CLINT regions retain priority.
+	 */
+	add_root_mem_chk(0, EIC770X_MEMPORT_BASE, EIC770X_MEMPORT_BASE,
+			 SBI_DOMAIN_MEMREGION_MMIO | SBI_DOMAIN_MEMREGION_SHARED_SURW_MRW);
 	/* The first GiB of each direct bank occupies the first 2 GiB of
 	 * both striped views, including the physical storage backing OpenSBI.
 	 */
