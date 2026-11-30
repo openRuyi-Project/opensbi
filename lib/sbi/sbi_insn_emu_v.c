@@ -15,6 +15,7 @@
 
 #include <sbi/riscv_encoding.h>
 #include <sbi/sbi_illegal_insn.h>
+#include <sbi/sbi_vector.h>
 #include <sbi/sbi_trap.h>
 
 /* we need a buffer size of eight times VLEN bits */
@@ -648,16 +649,17 @@ static inline void foreach_velem_vv(int vl, int sew, bool masked, int vd,
 	sbi_vector_data vs2_data;
 	sbi_vector_data vd_data;
 
-	/* treat as no-op if VL is 0 */
-	if (vl == 0)
+	unsigned long start = csr_swap(CSR_VSTART, 0);
+	if (start >= (unsigned long)vl)
 		return;
 
 	switch (sew) {
 	case 0:
 		get_vector_as_array_u8(vs1, &vs1_data);
 		get_vector_as_array_u8(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u8[i] = op(vs1_data.u8[i], vs2_data.u8[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u8(vd, &vd_data);
 		else
@@ -666,8 +668,9 @@ static inline void foreach_velem_vv(int vl, int sew, bool masked, int vd,
 	case 1:
 		get_vector_as_array_u16(vs1, &vs1_data);
 		get_vector_as_array_u16(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u16[i] = op(vs1_data.u16[i], vs2_data.u16[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u16(vd, &vd_data);
 		else
@@ -676,8 +679,9 @@ static inline void foreach_velem_vv(int vl, int sew, bool masked, int vd,
 	case 2:
 		get_vector_as_array_u32(vs1, &vs1_data);
 		get_vector_as_array_u32(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u32[i] = op(vs1_data.u32[i], vs2_data.u32[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u32(vd, &vd_data);
 		else
@@ -686,8 +690,9 @@ static inline void foreach_velem_vv(int vl, int sew, bool masked, int vd,
 	case 3:
 		get_vector_as_array_u64(vs1, &vs1_data);
 		get_vector_as_array_u64(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u64[i] = op(vs1_data.u64[i], vs2_data.u64[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u64(vd, &vd_data);
 		else
@@ -702,15 +707,16 @@ static inline void foreach_velem_vi(int vl, int sew, bool masked, int vd,
 	sbi_vector_data vs2_data;
 	sbi_vector_data vd_data;
 
-	/* treat as no-op if VL is 0 */
-	if (vl == 0)
+	unsigned long start = csr_swap(CSR_VSTART, 0);
+	if (start >= (unsigned long)vl)
 		return;
 
 	switch (sew) {
 	case 0:
 		get_vector_as_array_u8(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u8[i] = op(imm, vs2_data.u8[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u8(vd, &vd_data);
 		else
@@ -718,8 +724,9 @@ static inline void foreach_velem_vi(int vl, int sew, bool masked, int vd,
 		break;
 	case 1:
 		get_vector_as_array_u16(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u16[i] = op(imm, vs2_data.u16[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u16(vd, &vd_data);
 		else
@@ -727,8 +734,9 @@ static inline void foreach_velem_vi(int vl, int sew, bool masked, int vd,
 		break;
 	case 2:
 		get_vector_as_array_u32(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u32[i] = op(imm, vs2_data.u32[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u32(vd, &vd_data);
 		else
@@ -736,8 +744,9 @@ static inline void foreach_velem_vi(int vl, int sew, bool masked, int vd,
 		break;
 	case 3:
 		get_vector_as_array_u64(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u64[i] = op(imm, vs2_data.u64[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u64(vd, &vd_data);
 		else
@@ -752,15 +761,16 @@ static inline void foreach_velem_v(int vl, int sew, bool masked, int vd,
 	sbi_vector_data vs2_data;
 	sbi_vector_data vd_data;
 
-	/* treat as no-op if VL is 0 */
-	if (vl == 0)
+	unsigned long start = csr_swap(CSR_VSTART, 0);
+	if (start >= (unsigned long)vl)
 		return;
 
 	switch (sew) {
 	case 0:
 		get_vector_as_array_u8(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u8[i] = op(vs2_data.u8[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u8(vd, &vd_data);
 		else
@@ -768,8 +778,9 @@ static inline void foreach_velem_v(int vl, int sew, bool masked, int vd,
 		break;
 	case 1:
 		get_vector_as_array_u16(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u16[i] = op(vs2_data.u16[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u16(vd, &vd_data);
 		else
@@ -777,8 +788,9 @@ static inline void foreach_velem_v(int vl, int sew, bool masked, int vd,
 		break;
 	case 2:
 		get_vector_as_array_u32(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u32[i] = op(vs2_data.u32[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u32(vd, &vd_data);
 		else
@@ -786,8 +798,9 @@ static inline void foreach_velem_v(int vl, int sew, bool masked, int vd,
 		break;
 	case 3:
 		get_vector_as_array_u64(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u64[i] = op(vs2_data.u64[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u64(vd, &vd_data);
 		else
@@ -803,19 +816,19 @@ static inline bool foreach_velem_wvv(int vl, int sew, bool masked, int vd,
 	sbi_vector_data vs2_data;
 	sbi_vector_data vd_data;
 
-	/* treat as no-op if VL is 0 */
-	if (vl == 0)
-		return true;
-	/* back out if this VL combined with the widened SEW is too big */
-	if (vl * (2 << sew) > VLMAX_BYTES)
+	if (vl > VLMAX_BYTES / (2 << sew))
 		return false;
+	unsigned long start = csr_swap(CSR_VSTART, 0);
+	if (start >= (unsigned long)vl)
+		return true;
 
 	switch (sew) {
 	case 0:
 		get_vector_as_array_u8(vs1, &vs1_data);
 		get_vector_as_array_u8(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u16[i] = op(vs1_data.u8[i], vs2_data.u8[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u16(vd, &vd_data);
 		else
@@ -824,8 +837,9 @@ static inline bool foreach_velem_wvv(int vl, int sew, bool masked, int vd,
 	case 1:
 		get_vector_as_array_u16(vs1, &vs1_data);
 		get_vector_as_array_u16(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u32[i] = op(vs1_data.u16[i], vs2_data.u16[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u32(vd, &vd_data);
 		else
@@ -834,8 +848,9 @@ static inline bool foreach_velem_wvv(int vl, int sew, bool masked, int vd,
 	case 2:
 		get_vector_as_array_u32(vs1, &vs1_data);
 		get_vector_as_array_u32(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u64[i] = op(vs1_data.u32[i], vs2_data.u32[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u64(vd, &vd_data);
 		else
@@ -851,18 +866,18 @@ static inline bool foreach_velem_wvi(int vl, int sew, bool masked, int vd,
 	sbi_vector_data vs2_data;
 	sbi_vector_data vd_data;
 
-	/* treat as no-op if VL is 0 */
-	if (vl == 0)
-		return true;
-	/* back out if this VL combined with the widened SEW is too big */
-	if (vl * (2 << sew) > VLMAX_BYTES)
+	if (vl > VLMAX_BYTES / (2 << sew))
 		return false;
+	unsigned long start = csr_swap(CSR_VSTART, 0);
+	if (start >= (unsigned long)vl)
+		return true;
 
 	switch (sew) {
 	case 0:
 		get_vector_as_array_u8(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u16[i] = op(imm, vs2_data.u8[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u16(vd, &vd_data);
 		else
@@ -870,8 +885,9 @@ static inline bool foreach_velem_wvi(int vl, int sew, bool masked, int vd,
 		break;
 	case 1:
 		get_vector_as_array_u16(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u32[i] = op(imm, vs2_data.u16[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u32(vd, &vd_data);
 		else
@@ -879,8 +895,9 @@ static inline bool foreach_velem_wvi(int vl, int sew, bool masked, int vd,
 		break;
 	case 2:
 		get_vector_as_array_u32(vs2, &vs2_data);
-		for (int i = 0; i < vl; i++)
+		for (int i = start; i < vl; i++)
 			vd_data.u64[i] = op(imm, vs2_data.u32[i]);
+		csr_write(CSR_VSTART, start);
 		if (masked)
 			set_masked_vector_from_array_u64(vd, &vd_data);
 		else
@@ -919,7 +936,7 @@ static inline u64 op_rol_u32(u64 op1, u64 op2)
 static inline u64 op_rol_u64(u64 op1, u64 op2)
 {
 	op1 &= 0x3f;
-	return (op2 << op1) | (op2 >> (64 - op1));
+	return (op2 << op1) | (op2 >> ((-op1) & 63));
 }
 
 typeof(u64(u64, u64)) *ops_rol[4] = { op_rol_u8, op_rol_u16, op_rol_u32,
@@ -949,7 +966,7 @@ static inline u64 op_ror_u32(u64 op1, u64 op2)
 static inline u64 op_ror_u64(u64 op1, u64 op2)
 {
 	op1 &= 0x3f;
-	return (op2 >> op1) | (op2 << (64 - op1));
+	return (op2 >> op1) | (op2 << ((-op1) & 63));
 }
 
 typeof(u64(u64, u64)) *ops_ror[4] = { op_ror_u8, op_ror_u16, op_ror_u32,
@@ -1048,21 +1065,31 @@ int sbi_insn_emu_op_v(ulong insn, struct sbi_trap_regs *regs)
 {
 	/* back out if vector unit is not available */
 	if ((regs->mstatus & MSTATUS_VS) == 0 ||
-	    (sbi_mstatus_prev_mode(regs->mstatus) == PRV_U &&
-	     (csr_read(CSR_SSTATUS) & SSTATUS_VS) == 0))
+	    (sbi_regs_from_virt(regs) && !(csr_read(CSR_VSSTATUS) & SSTATUS_VS)))
 		return truly_illegal_insn(insn, regs);
 
 	int vl	  = csr_read(CSR_VL);
 	int vs1	  = GET_VS1(insn);
 	int vs2	  = GET_VS2(insn);
 	int vd	  = GET_VD(insn);
-	u32 vtype = csr_read(CSR_VTYPE);
+	ulong vtype = csr_read(CSR_VTYPE);
 	int sew	  = GET_VSEW(vtype);
 	bool m	  = IS_MASKED(insn);
 	u64 rs1	  = GET_RS1(insn, regs);
 
-	/* back out if this VL combined with this SEW is too big */
-	if (vl * (1 << sew) > VLMAX_BYTES)
+	unsigned int lmul = vtype & 7;
+	unsigned int group = lmul < 4 ? 1U << lmul : 1;
+	unsigned int op = insn & INSN_MASK_VVBINARY0;
+	bool widen = op == INSN_MATCH_VWSLLVV || op == INSN_MATCH_VWSLLVX ||
+		     op == INSN_MATCH_VWSLLVI;
+	unsigned int dest_group = widen && lmul < 4 ? 2 * group : group;
+	bool vv = ((insn >> 12) & 7) == 0;
+
+	/* Only issue vector loads and stores for valid register groups. */
+	if ((long)vtype < 0 || sew > 3 || lmul == 4 || (widen && sew == 3) ||
+	    dest_group > 8 || vd % dest_group || vs2 % group ||
+	    (vv && vs1 % group) || (m && !vd) ||
+	    vl > VLMAX_BYTES / (1U << sew))
 		return truly_illegal_insn(insn, regs);
 
 	switch (insn & INSN_MASK_VXUNARY0) {
@@ -1138,9 +1165,7 @@ int sbi_insn_emu_op_v(ulong insn, struct sbi_trap_regs *regs)
 		}
 	}
 
-	if (sbi_regs_from_virt(regs))
-		csr_set(CSR_VSSTATUS, MSTATUS_VS);
-	regs->mstatus |= MSTATUS_VS;
+	SET_VS_DIRTY(regs);
 
 	regs->mepc += 4;
 
