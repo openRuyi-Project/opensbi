@@ -76,12 +76,14 @@ int sbi_emulate_csr_read(int csr_num, struct sbi_trap_regs *regs,
 			return SBI_ENOTSUPP;
 		*csr_val = csr_read(CSR_MINSTRET);
 		break;
+#ifdef CONFIG_SBI_ISA_EXT_EMU
 	case CSR_SENVCFG:
 		if (prev_mode == PRV_S && !virt)
 			*csr_val = scratch->sw_senvcfg;
 		else
 			ret = SBI_ENOTSUPP;
 		break;
+#endif
 
 #if __riscv_xlen == 32
 	case CSR_HTIMEDELTAH:
@@ -169,6 +171,7 @@ int sbi_emulate_csr_write(int csr_num, struct sbi_trap_regs *regs,
 		else
 			ret = SBI_ENOTSUPP;
 		break;
+#ifdef CONFIG_SBI_ISA_EXT_EMU
 	case CSR_SENVCFG:
 		if (prev_mode == PRV_S && !virt) {
 			struct sbi_scratch *scratch = sbi_scratch_thishart_ptr();
@@ -177,6 +180,7 @@ int sbi_emulate_csr_write(int csr_num, struct sbi_trap_regs *regs,
 		else
 			ret = SBI_ENOTSUPP;
 		break;
+#endif
 #if __riscv_xlen == 32
 	case CSR_HTIMEDELTAH:
 		if (prev_mode == PRV_S && !virt)
