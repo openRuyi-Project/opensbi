@@ -339,17 +339,20 @@ int sbi_insn_emu_op_imm_32(ulong insn, struct sbi_trap_regs *regs)
 		break;
 #endif
 	default:
-		switch (insn & INSN_MASK_SLLI_UW) {
+		switch (insn & INSN_MASK_RTYPE_RD_RS1_RS2) {
 #ifdef CONFIG_EMU_ZBA
 		/* Emulate Zba immediate word instructions */
 		case INSN_MATCH_SLLI_UW:
+		case INSN_MATCH_SLLI_UW | (1UL << 25):
 			rd_val = (ulong)(u32)rs1_val << GET_SHAMT(insn);
 			break;
+#endif
+#ifdef CONFIG_EMU_ZBB
 		case INSN_MATCH_RORIW:
 			rd_val =
 				(s64)(s32)((u32)rs1_val >> GET_SHAMT32(insn) |
 					   (u32)rs1_val
-						   << (32 - GET_SHAMT32(insn)));
+						   << ((-GET_SHAMT32(insn)) & 31));
 			break;
 #endif
 		default:
