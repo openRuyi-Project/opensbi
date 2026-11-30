@@ -70,12 +70,15 @@ static int system_opcode_insn(ulong insn, struct sbi_trap_regs *regs)
 	/* Ensure that we got CSR read/write instruction */
 	int funct3 = GET_RM(insn);
 	if (funct3 == 0 || funct3 == 4) {
+#ifdef CONFIG_EMU_ZAWRS
 		/* Handle "Zawrs" Wait-on-Reservation-Set */
 		if (insn == INSN_MATCH_WRS_NTO || insn == INSN_MATCH_WRS_STO) {
 			/* do nothing */
 			regs->mepc += 4;
 			return 0;
 		}
+#endif
+#ifdef CONFIG_EMU_ZIMOP
 		/* Handle "Zimop" May-Be-Operations */
 		if ((insn & INSN_MASK_MOP_R_N) == INSN_MATCH_MOP_R_N ||
 		    (insn & INSN_MASK_MOP_RR_N) == INSN_MATCH_MOP_RR_N) {
@@ -84,6 +87,7 @@ static int system_opcode_insn(ulong insn, struct sbi_trap_regs *regs)
 			return 0;
 		}
 
+#endif
 		/* Otherwise treat this as an error */
 		sbi_printf("%s: Invalid opcode for CSR read/write instruction",
 			   __func__);
