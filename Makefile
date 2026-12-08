@@ -52,6 +52,7 @@ ifdef PLATFORM_DIR
 else
  platform_parent_dir=$(src_dir)/platform
 endif
+# Files in the platform's configs directory, with optional overrides after the base.
 ifndef PLATFORM_DEFCONFIG
 PLATFORM_DEFCONFIG=defconfig
 endif
@@ -261,9 +262,11 @@ savedefconfig: $(platform_src_dir)/Kconfig $(src_dir)/Kconfig
 	$(CMD_PREFIX)mkdir -p $(KCONFIG_DIR)
 	$(CMD_PREFIX)$(src_dir)/scripts/Kconfiglib/savedefconfig.py --kconfig $(src_dir)/Kconfig --out $(KCONFIG_DIR)/defconfig
 
-$(KCONFIG_CONFIG): $(platform_src_dir)/configs/$(PLATFORM_DEFCONFIG)
+platform_defconfigs := $(addprefix $(platform_src_dir)/configs/,$(PLATFORM_DEFCONFIG))
+$(KCONFIG_CONFIG): $(platform_defconfigs)
 	$(CMD_PREFIX)mkdir -p $(KCONFIG_DIR)
-	$(CMD_PREFIX)$(src_dir)/scripts/Kconfiglib/defconfig.py --kconfig $(src_dir)/Kconfig $(platform_src_dir)/configs/$(PLATFORM_DEFCONFIG)
+	$(CMD_PREFIX)$(src_dir)/scripts/Kconfiglib/defconfig.py --kconfig $(src_dir)/Kconfig $(platform_defconfigs)
+	$(CMD_PREFIX)touch $@
 
 # Kconfiglib keeps auto.conf unchanged when the symbol values match.
 # Update its timestamp so included makefiles do not regenerate forever.
@@ -275,12 +278,16 @@ $(KCONFIG_AUTOHEADER): $(KCONFIG_AUTOCONFIG);
 
 $(KCONFIG_AUTOLIST): $(KCONFIG_AUTOCONFIG);
 
-$(KCONFIG_AUTOCMD): $(KCONFIG_AUTOLIST)
+$(KCONFIG_AUTOCMD): $(KCONFIG_AUTOLIST) $(KCONFIG_AUTOCONFIG)
 	$(CMD_PREFIX)printf "%s: " $(KCONFIG_CONFIG) > $(KCONFIG_AUTOCMD)
 	$(CMD_PREFIX)cat $(KCONFIG_AUTOLIST) | tr '\n' ' ' >> $(KCONFIG_AUTOCMD)
+	$(CMD_PREFIX)printf '\nlast_platform_defconfigs := %s\n' "$(platform_defconfigs)" >> $@
 
 include $(KCONFIG_AUTOCONFIG)
 include $(KCONFIG_AUTOCMD)
+ifneq ($(last_platform_defconfigs),$(platform_defconfigs))
+$(KCONFIG_CONFIG): FORCE
+endif
 endif
 
 # Include all objects.mk files
