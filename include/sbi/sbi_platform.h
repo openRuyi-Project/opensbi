@@ -52,6 +52,7 @@
 #include <sbi/sbi_version.h>
 #include <sbi/sbi_trap_ldst.h>
 
+struct sbi_domain;
 struct sbi_domain_memregion;
 struct sbi_ecall_return;
 struct sbi_trap_regs;
@@ -156,6 +157,15 @@ struct sbi_platform_operations {
 			unsigned long log2len);
 	/** platform specific pmp disable on current HART */
 	void (*pmp_disable)(unsigned int n);
+
+	/** Get the per-HART region of the current HART (optional).
+	 *  Only the PMP configuration without Smepmp uses it. The region
+	 *  takes priority over all domain regions, including the firmware
+	 *  regions. Its base must be aligned to its size, and the result
+	 *  must not change between calls on the same HART.
+	 *  Returns SBI_ENOENT if the HART has no per-HART region. */
+	int (*pmp_hart_region)(struct sbi_domain *dom,
+			       struct sbi_domain_memregion *reg);
 
 	/** platform specific Smrnmi handlers init on current HART.
 	 *  May be called more than once on the same HART (e.g. once
@@ -743,6 +753,25 @@ static inline void sbi_platform_pmp_disable(const struct sbi_platform *plat,
 {
 	if (plat && sbi_platform_ops(plat)->pmp_disable)
 		sbi_platform_ops(plat)->pmp_disable(n);
+}
+
+/**
+ * Get the per-HART region of the current HART for a domain
+ *
+ * @param plat pointer to struct sbi_platform
+ * @param dom domain that the PMP is configured for
+ * @param reg region to fill in
+ *
+ * @return 0 if the region is filled in, SBI_ENOENT if there is none,
+ * and other negative error codes on failure
+ */
+static inline int sbi_platform_pmp_hart_region(const struct sbi_platform *plat,
+					       struct sbi_domain *dom,
+					       struct sbi_domain_memregion *reg)
+{
+	if (plat && sbi_platform_ops(plat)->pmp_hart_region)
+		return sbi_platform_ops(plat)->pmp_hart_region(dom, reg);
+	return SBI_ENOENT;
 }
 
 #endif

@@ -366,41 +366,67 @@ static int sbi_hart_smepmp_temp_unmap_range(struct sbi_scratch *scratch,
 	return sbi_hart_pmp_disable(SBI_SMEPMP_RESV_ENTRY);
 }
 
-static int sbi_hart_oldpmp_configure(struct sbi_scratch *scratch,
-				     struct sbi_domain *dom)
+static int sbi_hart_oldpmp_add(struct sbi_scratch *scratch,
+			       struct sbi_domain *dom,
+			       struct sbi_domain_memregion *reg,
+			       unsigned int *pmp_idx)
 {
-	struct sbi_domain_memregion *reg;
 	unsigned long pmp_addr, pmp_addr_max;
 	unsigned int pmp_log2gran, pmp_bits;
-	unsigned int pmp_idx, pmp_count;
 	unsigned int pmp_flags;
 
-	pmp_count = sbi_hart_pmp_count(scratch);
+	if (!is_valid_pmp_idx(sbi_hart_pmp_count(scratch), *pmp_idx))
+		return SBI_EFAIL;
+
 	pmp_log2gran = sbi_hart_pmp_log2gran(scratch);
 	pmp_bits = sbi_hart_pmp_addrbits(scratch) - 1;
 	pmp_addr_max = (1UL << pmp_bits) | ((1UL << pmp_bits) - 1);
 
-	pmp_idx = 0;
-	sbi_domain_for_each_memregion(dom, reg) {
-		if (!is_valid_pmp_idx(pmp_count, pmp_idx))
-			return SBI_EFAIL;
-
-		pmp_flags = sbi_domain_get_oldpmp_flags(reg);
-		pmp_addr = reg->base >> PMP_SHIFT;
-		if (pmp_log2gran <= reg->order && pmp_addr < pmp_addr_max) {
-			sbi_platform_pmp_set(sbi_platform_ptr(scratch),
-					     pmp_idx, reg->flags, pmp_flags,
-					     reg->base, reg->order);
-			sbi_hart_pmp_set(pmp_idx++, pmp_flags, reg->base, reg->order);
-		} else {
-			sbi_printf("Can not configure pmp for domain %s because"
-				   " memory region address 0x%lx or size 0x%lx "
-				   "is not in range.\n", dom->name, reg->base,
-				   reg->order);
-		}
+	pmp_flags = sbi_domain_get_oldpmp_flags(reg);
+	pmp_addr = reg->base >> PMP_SHIFT;
+	if (pmp_log2gran <= reg->order && pmp_addr < pmp_addr_max) {
+		sbi_platform_pmp_set(sbi_platform_ptr(scratch),
+				     *pmp_idx, reg->flags, pmp_flags,
+				     reg->base, reg->order);
+		sbi_hart_pmp_set((*pmp_idx)++, pmp_flags, reg->base, reg->order);
+	} else {
+		sbi_printf("Can not configure pmp for domain %s because"
+			   " memory region address 0x%lx or size 0x%lx "
+			   "is not in range.\n", dom->name, reg->base,
+			   reg->order);
 	}
+
+	return 0;
+}
+
+static int sbi_hart_oldpmp_configure(struct sbi_scratch *scratch,
+				     struct sbi_domain *dom)
+{
+	struct sbi_domain_memregion *reg, hart_reg = { 0 };
+	unsigned int pmp_idx = 0;
+	int rc;
+
+	/* PMP entries match in index order, so the per-HART region goes first. */
+	rc = sbi_platform_pmp_hart_region(sbi_platform_ptr(scratch), dom,
+					  &hart_reg);
+	if (!rc) {
+		if (hart_reg.order < sbi_hart_pmp_log2gran(scratch) ||
+		    hart_reg.order >= __riscv_xlen ||
+		    hart_reg.base & ((1UL << hart_reg.order) - 1))
+			return SBI_EINVAL;
+		rc = sbi_hart_oldpmp_add(scratch, dom, &hart_reg, &pmp_idx);
+	}
+	if (rc && rc != SBI_ENOENT)
+		return rc;
+
+	sbi_domain_for_each_memregion(dom, reg) {
+		rc = sbi_hart_oldpmp_add(scratch, dom, reg, &pmp_idx);
+		if (rc)
+			return rc;
+	}
+
 	/* Disable remaining PMP entries */
-	for(; pmp_idx < pmp_count; pmp_idx++)
+	for (; pmp_idx < sbi_hart_pmp_count(scratch); pmp_idx++)
 		sbi_hart_pmp_disable(pmp_idx);
 
 	sbi_hart_pmp_fence();
