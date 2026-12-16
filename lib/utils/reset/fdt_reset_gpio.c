@@ -12,10 +12,12 @@
 #include <libfdt.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_ecall_interface.h>
+#include <sbi/sbi_error.h>
 #include <sbi/sbi_hart.h>
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_timer.h>
 #include <sbi_utils/fdt/fdt_driver.h>
+#include <sbi_utils/fdt/fdt_fixup.h>
 #include <sbi_utils/fdt/fdt_helper.h>
 #include <sbi_utils/gpio/fdt_gpio.h>
 
@@ -23,6 +25,7 @@ struct gpio_reset {
 	struct gpio_pin pin;
 	u32 active_delay;
 	u32 inactive_delay;
+	char path[64];
 };
 
 static struct gpio_reset poweroff = {
@@ -113,6 +116,30 @@ static struct sbi_system_reset_device gpio_restart = {
 	.system_reset = gpio_system_restart
 };
 
+/* The firmware owns the GPIO lines, so S-mode must not use the nodes. */
+static void gpio_reset_fixup_node(void *fdt, const char *path)
+{
+	int nodeoff;
+
+	if (!path[0])
+		return;
+
+	nodeoff = fdt_path_offset(fdt, path);
+	if (nodeoff >= 0)
+		fdt_setprop_string(fdt, nodeoff, "status", "reserved");
+}
+
+static void gpio_reset_fixup(struct fdt_general_fixup *f, void *fdt)
+{
+	gpio_reset_fixup_node(fdt, poweroff.path);
+	gpio_reset_fixup_node(fdt, restart.path);
+}
+
+static struct fdt_general_fixup gpio_reset_general_fixup = {
+	.name = "gpio-reset-fixup",
+	.do_fixup = gpio_reset_fixup,
+};
+
 static int gpio_reset_init(const void *fdt, int nodeoff,
 			   const struct fdt_match *match)
 {
@@ -139,6 +166,13 @@ static int gpio_reset_init(const void *fdt, int nodeoff,
 	val = fdt_getprop(fdt, nodeoff, "inactive-delay-ms", &len);
 	if (len > 0)
 		reset->inactive_delay = fdt32_to_cpu(*val);
+
+	if (fdt_get_path(fdt, nodeoff, reset->path, sizeof(reset->path)))
+		reset->path[0] = '\0';
+
+	rc = fdt_register_general_fixup(&gpio_reset_general_fixup);
+	if (rc && rc != SBI_EALREADY)
+		return rc;
 
 	if (is_restart)
 		sbi_system_reset_add_device(&gpio_restart);
