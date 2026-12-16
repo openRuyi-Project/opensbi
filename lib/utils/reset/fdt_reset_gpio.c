@@ -28,15 +28,8 @@ struct gpio_reset {
 	char path[64];
 };
 
-static struct gpio_reset poweroff = {
-	.active_delay = 100,
-	.inactive_delay = 100
-};
-
-static struct gpio_reset restart = {
-	.active_delay = 100,
-	.inactive_delay = 100
-};
+static struct gpio_reset poweroff;
+static struct gpio_reset restart;
 
 static struct gpio_reset *gpio_reset_get(bool is_restart, u32 type)
 {
@@ -140,32 +133,37 @@ static struct fdt_general_fixup gpio_reset_general_fixup = {
 	.do_fixup = gpio_reset_fixup,
 };
 
+static u32 gpio_delay_ms(const void *fdt, int nodeoff, const char *prop)
+{
+	const fdt32_t *val;
+	int len;
+
+	val = fdt_getprop(fdt, nodeoff, prop, &len);
+	return val && len == sizeof(*val) ? fdt32_to_cpu(*val) : 100;
+}
+
 static int gpio_reset_init(const void *fdt, int nodeoff,
 			   const struct fdt_match *match)
 {
-	int rc, len;
-	const fdt32_t *val;
+	int rc;
 	bool is_restart = (ulong)match->data;
-	const char *dir_prop = (is_restart) ? "open-source" : "input";
-	struct gpio_reset *reset = (is_restart) ? &restart : &poweroff;
+	const char *dir_prop = is_restart ? "open-source" : "input";
+	const char *active = is_restart ? "active-delay" : "active-delay-ms";
+	const char *inactive = is_restart ? "inactive-delay" : "inactive-delay-ms";
+	struct gpio_reset *reset = is_restart ? &restart : &poweroff;
 
 	rc = fdt_gpio_pin_get(fdt, nodeoff, 0, &reset->pin);
 	if (rc)
 		return rc;
 
-	if (fdt_getprop(fdt, nodeoff, dir_prop, &len)) {
+	if (fdt_getprop(fdt, nodeoff, dir_prop, NULL)) {
 		rc = gpio_direction_input(&reset->pin);
 		if (rc)
 			return rc;
 	}
 
-	val = fdt_getprop(fdt, nodeoff, "active-delay-ms", &len);
-	if (len > 0)
-		reset->active_delay = fdt32_to_cpu(*val);
-
-	val = fdt_getprop(fdt, nodeoff, "inactive-delay-ms", &len);
-	if (len > 0)
-		reset->inactive_delay = fdt32_to_cpu(*val);
+	reset->active_delay = gpio_delay_ms(fdt, nodeoff, active);
+	reset->inactive_delay = gpio_delay_ms(fdt, nodeoff, inactive);
 
 	if (fdt_get_path(fdt, nodeoff, reset->path, sizeof(reset->path)))
 		reset->path[0] = '\0';
