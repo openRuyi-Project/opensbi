@@ -759,6 +759,16 @@ int sbi_hart_reinit(struct sbi_scratch *scratch)
 
 	mstatus_init(scratch);
 
+	/* Reapply the trap policy on non-retentive resume as well. */
+	if (sbi_platform_ops(sbi_platform_ptr(scratch))->emulate_time) {
+		if (sbi_hart_priv_version(scratch) < SBI_HART_PRIV_VER_1_10 ||
+		    sbi_hart_has_extension(scratch, SBI_HART_EXT_SSTC))
+			return SBI_ENOTSUPP;
+		csr_clear(CSR_MCOUNTEREN, COUNTEREN_TM);
+		if (csr_read(CSR_MCOUNTEREN) & COUNTEREN_TM)
+			return SBI_ENOTSUPP;
+	}
+
 	return fp_init(scratch);
 }
 

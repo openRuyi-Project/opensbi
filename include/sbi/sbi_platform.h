@@ -131,6 +131,13 @@ struct sbi_platform_operations {
 	/** Initialize platform timer during cold boot */
 	int (*timer_init)(void);
 
+	/**
+	 * Optional TIME value for S/U-mode on systems with independent
+	 * hart clocks. The counter must run at the local timer frequency.
+	 * Requires M-mode handling of illegal instructions and SBI TIME.
+	 */
+	u64 (*emulate_time)(void);
+
 	/** Initialize the platform Message Proxy(MPXY) driver */
 	int (*mpxy_init)(void);
 

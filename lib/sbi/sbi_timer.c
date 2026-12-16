@@ -25,6 +25,7 @@ struct timer_state {
 	spinlock_t event_list_lock;
 	struct sbi_dlist event_list GUARDED_BY(&event_list_lock);
 	struct sbi_timer_event smode_ev;
+	u64 smode_deadline;
 };
 
 static unsigned long timer_state_off;
@@ -262,9 +263,35 @@ void sbi_timer_event_stop(struct sbi_timer_event *ev)
 	}
 }
 
+/* Keep the M-mode event list and comparator in local TIME units. */
+static u64 smode_local_deadline(u64 deadline, u64 now)
+{
+	u64 local = sbi_timer_value();
+	u64 delta = deadline > now ? deadline - now : 0;
+
+	if (deadline == ~0ULL || delta > ~0ULL - local)
+		return ~0ULL;
+	return local + delta;
+}
+
 static void sbi_timer_smode_event_callback(struct sbi_timer_event *ev,
 					   struct sbi_timer_event_restart *restart)
 {
+	const struct sbi_platform *plat = sbi_platform_thishart_ptr();
+
+	/* A faster local timer can expire before the shared deadline. */
+	if (sbi_platform_ops(plat)->emulate_time) {
+		struct timer_state *ts = sbi_scratch_thishart_offset_ptr(timer_state_off);
+		u64 now = sbi_platform_ops(plat)->emulate_time();
+
+		if (now < ts->smode_deadline) {
+			restart->next_event = smode_local_deadline(
+				ts->smode_deadline, now);
+			restart->required = true;
+			return;
+		}
+	}
+
 	/*
 	 * If sstc extension is available, supervisor can receive the timer
 	 * directly without M-mode come in between. This function should
@@ -294,7 +321,14 @@ void sbi_timer_smode_event_start(u64 next_event)
 	if (sbi_hart_has_extension(sbi_scratch_thishart_ptr(), SBI_HART_EXT_SSTC)) {
 		csr_write64(CSR_STIMECMP, next_event);
 	} else {
+		const struct sbi_platform *plat = sbi_platform_thishart_ptr();
+
 		csr_clear(CSR_MIP, MIP_STIP);
+		if (sbi_platform_ops(plat)->emulate_time) {
+			tstate->smode_deadline = next_event;
+			next_event = smode_local_deadline(next_event,
+				sbi_platform_ops(plat)->emulate_time());
+		}
 		sbi_timer_event_start(&tstate->smode_ev, next_event);
 	}
 }

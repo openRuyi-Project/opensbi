@@ -13,6 +13,7 @@
 #include <sbi/sbi_emulate_csr.h>
 #include <sbi/sbi_error.h>
 #include <sbi/sbi_hart.h>
+#include <sbi/sbi_platform.h>
 #include <sbi/sbi_scratch.h>
 #include <sbi/sbi_timer.h>
 #include <sbi/sbi_trap.h>
@@ -48,6 +49,7 @@ int sbi_emulate_csr_read(int csr_num, struct sbi_trap_regs *regs,
 	struct sbi_scratch *scratch = sbi_scratch_thishart_ptr();
 	ulong prev_mode = sbi_mstatus_prev_mode(regs->mstatus);
 	bool virt = sbi_regs_from_virt(regs);
+	const struct sbi_platform *plat = sbi_platform_ptr(scratch);
 
 	switch (csr_num) {
 	case CSR_HTIMEDELTA:
@@ -62,6 +64,15 @@ int sbi_emulate_csr_read(int csr_num, struct sbi_trap_regs *regs,
 		*csr_val = csr_read(CSR_MCYCLE);
 		break;
 	case CSR_TIME:
+		/* M-mode traps TIME deliberately. Keep S-mode's user policy. */
+		if (!virt && prev_mode <= PRV_S &&
+		    sbi_platform_ops(plat)->emulate_time) {
+			if (prev_mode == PRV_U &&
+			    !(csr_read(CSR_SCOUNTEREN) & COUNTEREN_TM))
+				return SBI_ENOTSUPP;
+			*csr_val = sbi_platform_ops(plat)->emulate_time();
+			break;
+		}
 		if (!hpm_allowed(csr_num - CSR_CYCLE, prev_mode, virt))
 			return SBI_ENOTSUPP;
 		/*

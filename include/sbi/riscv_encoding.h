@@ -508,6 +508,7 @@
 #define CSR_MIE				0x304
 #define CSR_MTVEC			0x305
 #define CSR_MCOUNTEREN			0x306
+#define COUNTEREN_TM			(1UL << 1)
 #define CSR_MSTATUSH			0x310
 
 /* Machine Configuration */
